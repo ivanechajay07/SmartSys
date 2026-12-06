@@ -1358,7 +1358,7 @@ function EditUserModal({
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button type="submit" form="edit-user-form" loading={isSubmitting} disabled={!user}>Guardar cambios</Button>
         </>
       }
@@ -1540,7 +1540,7 @@ function ResetPasswordModal({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button loading={busy} disabled={!password} onClick={submit}>Restablecer</Button>
         </>
       }

@@ -656,3 +656,305 @@ html.theme-dark .dispatch-live.is-final {
   background: var(--ss-palette-091321);
   color: var(--ss-color-text-faint);
 }
+
+﻿/* Linea de tiempo de evidencias */
+.evidence-timeline {
+  position: relative;
+  margin: 0;
+  padding: 10px 16px 14px 44px;
+}
+.evidence-timeline::before {
+  content: '';
+  position: absolute;
+  top: 23px;
+  bottom: 23px;
+  left: 25px;
+  width: 2px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--ss-palette-a7f3dd), var(--ss-color-border));
+}
+.evidence-timeline-item { position: relative; padding: 7px 0; }
+.evidence-timeline-marker {
+  position: absolute;
+  top: 18px;
+  left: -30px;
+  z-index: 1;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid var(--ss-palette-a7f3dd);
+  border-radius: 8px;
+  background: var(--ss-palette-ecfdf8);
+  color: var(--ss-palette-047664);
+}
+.evidence-timeline-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 1px solid var(--ss-color-border);
+  border-radius: 14px;
+  background: var(--ss-palette-f8fafc);
+  padding: 10px;
+}
+.evidence-timeline-thumb {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--ss-color-border);
+  border-radius: 10px;
+  background: var(--ss-palette-ffffff);
+  color: var(--ss-palette-0369a1);
+}
+.evidence-timeline-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.evidence-timeline-copy { min-width: 0; flex: 1; }
+.evidence-timeline-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.evidence-timeline-head strong { color: var(--ss-color-text); font-size: 0.78rem; }
+.evidence-timeline-head span, .evidence-timeline-user { color: var(--ss-color-text-subtle); font-size: 0.6rem; }
+.evidence-timeline-description { margin-top: 3px; color: var(--ss-color-text-muted); font-size: 0.7rem; line-height: 1.4; }
+.evidence-timeline-user { display: block; margin-top: 4px; }
+html.theme-dark body .evidence-timeline::before { background: linear-gradient(180deg, var(--ss-palette-6ee7b7), var(--ss-palette-263449)); }
+html.theme-dark body .evidence-timeline-marker { border-color: var(--ss-palette-0d6b5a); background: var(--ss-palette-0d2d2a); color: var(--ss-palette-6ee7b7); }
+html.theme-dark body .evidence-timeline-card { border-color: var(--ss-palette-263449); background: var(--ss-palette-0f1c2e); }
+html.theme-dark body .evidence-timeline-thumb { border-color: var(--ss-palette-263449); background: var(--ss-palette-0b1728); }
+@media (max-width: 640px) {
+  .evidence-timeline { padding-left: 38px; }
+  .evidence-timeline::before { left: 19px; }
+  .evidence-timeline-marker { left: -26px; }
+  .evidence-timeline-thumb { width: 54px; height: 54px; flex-basis: 54px; }
+}
+
+
+.evidence-timeline {
+  position: relative;
+  margin: 0;
+  padding: 10px 16px 14px 44px;
+}
+
+
+/* Linea de tiempo de incidencias y adjunto */
+.evidence-timeline.is-incident .evidence-timeline-marker {
+  border-color: var(--ss-palette-fde68a);
+  background: var(--ss-palette-fffbeb);
+  color: var(--ss-palette-b45309);
+}
+.incident-timeline-empty {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  place-items: center;
+  border: 1px dashed var(--ss-color-border);
+  border-radius: 10px;
+  background: var(--ss-palette-fffbeb);
+  color: var(--ss-palette-b45309);
+}
+html.theme-dark body .evidence-timeline.is-incident .evidence-timeline-marker {
+  border-color: var(--ss-palette-b45309);
+  background: var(--ss-palette-3b2a12);
+  color: var(--ss-palette-fbbf24);
+}
+html.theme-dark body .incident-timeline-empty {
+  border-color: var(--ss-palette-5c431f);
+  background: var(--ss-palette-3b2a12);
+  color: var(--ss-palette-fbbf24);
+}
+html.theme-dark body .fk-dropzone {
+  border-color: var(--ss-palette-5c431f);
+  background: var(--ss-palette-0b1728);
+}
+html.theme-dark body .fk-dropzone-copy strong {
+  color: var(--ss-color-text);
+}
+
+
+/* Adjunto de evidencia (foto o documento) */
+.evidence-drop {
+  align-items: flex-start;
+  padding: 20px 18px;
+}
+.evidence-drop .fk-dropzone-icon {
+  height: 48px;
+  width: 48px;
+  border-radius: 14px;
+}
+.evidence-drop-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.evidence-drop-chips span {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--ss-color-border);
+  border-radius: 999px;
+  background: var(--ss-color-surface);
+  padding: 2px 8px;
+  color: var(--ss-color-text-subtle);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.evidence-attach {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--ss-color-brand-line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--ss-color-brand-soft), var(--ss-color-surface));
+  padding: 12px;
+}
+.evidence-attach-thumb {
+  display: grid;
+  height: 72px;
+  width: 72px;
+  flex: 0 0 72px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--ss-color-border);
+  border-radius: 12px;
+  background: var(--ss-color-surface);
+  color: var(--ss-color-info);
+}
+.evidence-attach-thumb img {
+  display: block;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+.evidence-attach-thumb.is-document {
+  border-color: var(--ss-palette-fde68a);
+  background: var(--ss-color-warning-soft);
+  color: var(--ss-color-warning);
+}
+.evidence-attach-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+.evidence-attach-copy strong {
+  overflow: hidden;
+  color: var(--ss-color-text);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evidence-attach-copy small {
+  color: var(--ss-color-text-subtle);
+  font-size: 0.64rem;
+}
+.evidence-attach-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--ss-color-success);
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+.evidence-attach-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.evidence-attach-button {
+  border: 1px solid var(--ss-color-border);
+  border-radius: 9px;
+  background: var(--ss-color-surface);
+  padding: 5px 10px;
+  color: var(--ss-color-text-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.evidence-attach-button:hover {
+  border-color: var(--ss-color-brand);
+  color: var(--ss-color-brand);
+}
+.evidence-attach-remove {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  padding: 5px;
+  color: var(--ss-color-danger);
+  cursor: pointer;
+}
+.evidence-attach-remove:hover {
+  background: var(--ss-color-danger-soft);
+}
+.evidence-attach-error {
+  margin-top: 8px;
+  color: var(--ss-color-danger);
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+html.theme-dark body .evidence-attach {
+  border-color: var(--ss-palette-1e2f47);
+}
+html.theme-dark body .evidence-attach-thumb.is-document {
+  border-color: var(--ss-palette-5c431f);
+  background: var(--ss-palette-3b2a12);
+  color: var(--ss-palette-fbbf24);
+}
+@media (max-width: 640px) {
+  .evidence-attach {
+    flex-wrap: wrap;
+  }
+  .evidence-attach-copy {
+    flex-basis: calc(100% - 86px);
+  }
+  .evidence-attach-actions {
+    margin-left: 86px;
+  }
+}
+
+
+.reception-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.reception-evidence-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.reception-evidence-head strong {
+  display: block;
+  color: var(--ss-color-text);
+  font-size: 0.74rem;
+}
+.reception-evidence-head small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ss-color-text-subtle);
+  font-size: 0.64rem;
+  line-height: 1.4;
+}
+.reception-attach-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reception-attach-list .evidence-attach {
+  gap: 12px;
+  border-color: var(--ss-color-border);
+  background: var(--ss-color-surface);
+  padding: 9px 10px;
+}
+.reception-attach-list .evidence-attach-thumb {
+  width: 56px;
+  height: 56px;
+  flex-basis: 56px;
+  border-radius: 10px;
+}

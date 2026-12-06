@@ -1106,3 +1106,69 @@ html.theme-dark .schedule-detail-note {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Ajustes de iconos KPI y panel de tabla en tema oscuro */
+.schedule-detail-kpis > div {
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+}
+.schedule-detail-kpis > div > svg {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: block;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: 9px;
+  background: var(--ss-palette-ecfdf8);
+  box-sizing: border-box;
+}
+.schedule-detail-kpis > div > span,
+.schedule-detail-kpis > div > strong {
+  grid-column: 2;
+}
+html.theme-dark body .programacion-table-panel {
+  background: var(--ss-palette-0b1728) !important;
+  color: var(--ss-color-text) !important;
+  border-color: var(--ss-palette-263449) !important;
+}
+
+
+/* Iconos de accion y chips de reprogramacion */
+.schedule-action-head .schedule-action-icon {
+  display: grid !important;
+  place-items: center !important;
+}
+html.theme-dark body .schedule-quick-dates button {
+  border-color: var(--ss-palette-263449) !important;
+  background: var(--ss-palette-13253d) !important;
+  color: var(--ss-color-text) !important;
+}
+html.theme-dark body .schedule-quick-dates button:hover {
+  border-color: var(--ss-alpha-52-211-172-260) !important;
+  background: var(--ss-alpha-52-211-172-160) !important;
+  color: var(--ss-palette-ffffff) !important;
+}
+html.theme-dark body .schedule-detail-kpis > div > span,
+html.theme-dark body .schedule-action-head p,
+html.theme-dark body .schedule-detail-date span {
+  color: var(--ss-color-text-subtle) !important;
+}
+html.theme-dark body .schedule-detail-kpis > div > span {
+  color: var(--ss-palette-cbd5e1) !important;
+}
+
+
+/* Refuerzo de contraste de textos secundarios de programacion */
+html.theme-dark body .schedule-action-head p,
+html.theme-dark body .schedule-detail-date span {
+  color: var(--ss-palette-cbd5e1) !important;
+}
+
+
+/* Texto secundario de las tarjetas de accion en tema oscuro */
+html.theme-dark body .schedule-action-head > div > span {
+  color: var(--ss-palette-cbd5e1) !important;
+}

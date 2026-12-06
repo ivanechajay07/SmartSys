@@ -761,23 +761,33 @@ function InventoryMovementModal({
                   title="Producto"
                   description="Artículo sobre el que se registrará el movimiento"
                 >
-                  <Field label="Producto">
-                    <Select value={productoId} onChange={(event) => setProductoId(Number(event.target.value))}>
-                      <option value={0}>Seleccione producto</option>
-                      {products.map((product) => (
-                        <option key={product.id} value={product.id}>{product.codigo} - {product.nombre}</option>
-                      ))}
-                    </Select>
-                  </Field>
-
-                  {isEntry && (
-                    <Field label="Proveedor" hint="Opcional. Se guarda en el ingreso de almacén." className="fk-gap-top">
-                      <Select value={proveedorId} onChange={(event) => setProveedorId(Number(event.target.value))}>
-                        <option value={0}>Sin proveedor</option>
-                        {(providers.data ?? []).map((provider) => (
-                          <option key={provider.id} value={provider.id}>
-                            {provider.ruc} - {provider.razonSocial}
-                          </option>
+                  {isEntry ? (
+                    <FormGrid>
+                      <Field label="Producto">
+                        <Select value={productoId} onChange={(event) => setProductoId(Number(event.target.value))}>
+                          <option value={0}>Seleccione producto</option>
+                          {products.map((product) => (
+                            <option key={product.id} value={product.id}>{product.codigo} - {product.nombre}</option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <Field label="Proveedor" hint="Opcional. Se guarda en el ingreso de almacén.">
+                        <Select value={proveedorId} onChange={(event) => setProveedorId(Number(event.target.value))}>
+                          <option value={0}>Sin proveedor</option>
+                          {(providers.data ?? []).map((provider) => (
+                            <option key={provider.id} value={provider.id}>
+                              {provider.ruc} - {provider.razonSocial}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </FormGrid>
+                  ) : (
+                    <Field label="Producto">
+                      <Select value={productoId} onChange={(event) => setProductoId(Number(event.target.value))}>
+                        <option value={0}>Seleccione producto</option>
+                        {products.map((product) => (
+                          <option key={product.id} value={product.id}>{product.codigo} - {product.nombre}</option>
                         ))}
                       </Select>
                     </Field>
@@ -801,7 +811,11 @@ function InventoryMovementModal({
                       <Field label="Cantidad">
                         <Input type="number" min={0.001} step="0.001" value={cantidad} onChange={(event) => setCantidad(event.target.value)} />
                       </Field>
-                      {!isEntry && (
+                      {isEntry ? (
+                        <Field label="Referencia" hint="Guía de compra, acta, documento interno.">
+                          <Input placeholder="Ej. GR-2026-00045" value={referencia} onChange={(event) => setReferencia(event.target.value)} />
+                        </Field>
+                      ) : (
                         <Field label="Tipo de ajuste">
                           <Select value={tipo} onChange={(event) => setTipo(event.target.value as TipoMovimiento)}>
                             {MOVEMENT_TYPES.map((value) => (
@@ -812,9 +826,11 @@ function InventoryMovementModal({
                       )}
                     </FormGrid>
 
-                    <Field label="Referencia" hint="Guía de compra, acta, documento interno." className="fk-gap-top">
-                      <Input placeholder="Ej. GR-2026-00045" value={referencia} onChange={(event) => setReferencia(event.target.value)} />
-                    </Field>
+                    {!isEntry && (
+                      <Field label="Referencia" hint="Guía de compra, acta, documento interno." className="fk-gap-top">
+                        <Input placeholder="Ej. GR-2026-00045" value={referencia} onChange={(event) => setReferencia(event.target.value)} />
+                      </Field>
+                    )}
                     <Field label="Observaciones" className="fk-gap-top">
                       <Textarea placeholder="Detalle opcional del movimiento" value={observaciones} onChange={(event) => setObservaciones(event.target.value)} />
                     </Field>

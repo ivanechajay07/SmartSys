@@ -343,43 +343,19 @@ public class ServicioDespacho {
     @Transactional
     public Evidencia addEvidenceFile(Long id, MultipartFile file, String tipo, String observaciones,
                                      Usuario usuario) {
-        if (file == null || file.isEmpty()) {
-            throw new ExcepcionNegocio("Debe adjuntar un archivo");
-        }
-        if (file.getSize() > 8L * 1024 * 1024) {
-            throw new ExcepcionNegocio("El archivo supera el límite de 8 MB");
-        }
-        String mime = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
-        Set<String> permitidos = Set.of("image/jpeg", "image/png", "image/webp", "application/pdf");
-        if (!permitidos.contains(mime)) {
-            throw new ExcepcionNegocio("Formato no permitido. Use JPG, PNG, WEBP o PDF");
-        }
-        byte[] bytes;
-        try {
-            bytes = file.getBytes();
-        } catch (IOException ex) {
-            throw new ExcepcionNegocio("No se pudo leer el archivo adjunto");
-        }
-        if (!firmaValida(bytes, mime)) {
-            throw new ExcepcionNegocio("El contenido del archivo no coincide con el formato declarado");
-        }
+        ValidadorEvidencia.Archivo archivo = ValidadorEvidencia.validar(file);
         Despacho despacho = get(id);
         ensureAssigned(despacho, usuario);
-        String nombre = file.getOriginalFilename() == null ? "evidencia"
-                : file.getOriginalFilename().replaceAll(".*[\\\\/]", "").trim();
-        if (nombre.length() > 255) {
-            nombre = nombre.substring(0, 255);
-        }
         Evidencia evidencia = evidenciaDao.save(Evidencia.builder()
                 .despacho(despacho)
                 .tipo(tipo == null || tipo.isBlank() ? "FOTO" : tipo)
                 .url("")
-                .nombreArchivo(nombre)
+                .nombreArchivo(archivo.nombreArchivo())
                 .observaciones(observaciones)
                 .usuario(usuario)
                 .fecha(LocalDateTime.now())
-                .contenido(Base64.getEncoder().encodeToString(bytes))
-                .tipoMime(mime)
+                .contenido(Base64.getEncoder().encodeToString(archivo.contenido()))
+                .tipoMime(archivo.tipoMime())
                 .build());
         evidencia.setUrl("/dispatches/" + id + "/evidence/" + evidencia.getId() + "/file");
         return evidenciaDao.save(evidencia);

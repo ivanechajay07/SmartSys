@@ -862,8 +862,8 @@ html.theme-dark .fk-sign-clear:hover {
   }
 }
 
-/* Wizard de recepción en 3 pasos */
-.fk-wizard {
+/* Wizard compacto de recepción en 3 pasos */
+.fk-wizard.is-reception {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
@@ -873,7 +873,7 @@ html.theme-dark .fk-sign-clear:hover {
   padding: 5px;
 }
 
-.fk-wizard-step {
+.fk-wizard.is-reception .fk-wizard-step {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -887,7 +887,7 @@ html.theme-dark .fk-sign-clear:hover {
   white-space: nowrap;
 }
 
-.fk-wizard-dot {
+.fk-wizard.is-reception .fk-wizard-dot {
   display: grid;
   height: 21px;
   width: 21px;
@@ -900,45 +900,45 @@ html.theme-dark .fk-sign-clear:hover {
   font-weight: 800;
 }
 
-.fk-wizard-step.is-active {
+.fk-wizard.is-reception .fk-wizard-step.is-active {
   background: var(--ss-palette-ecfdf8);
   color: var(--ss-palette-047664);
   box-shadow: inset 0 0 0 1px var(--ss-alpha-16-184-148-200);
 }
 
-.fk-wizard-step.is-active .fk-wizard-dot {
+.fk-wizard.is-reception .fk-wizard-step.is-active .fk-wizard-dot {
   background: linear-gradient(135deg, var(--ss-palette-10b894), var(--ss-palette-047664));
   color: var(--ss-palette-ffffff);
 }
 
-.fk-wizard-step.is-done {
+.fk-wizard.is-reception .fk-wizard-step.is-done {
   color: var(--ss-palette-047664);
 }
 
-.fk-wizard-step.is-done .fk-wizard-dot {
+.fk-wizard.is-reception .fk-wizard-step.is-done .fk-wizard-dot {
   background: var(--ss-palette-d1faee);
   color: var(--ss-palette-047664);
 }
 
-html.theme-dark .fk-wizard {
+html.theme-dark .fk-wizard.is-reception {
   border-color: var(--ss-palette-1e2f47);
   background: var(--ss-alpha-8-18-32-600);
 }
 
-html.theme-dark .fk-wizard-step {
+html.theme-dark .fk-wizard.is-reception .fk-wizard-step {
   color: var(--ss-color-text-faint);
 }
 
-html.theme-dark .fk-wizard-dot {
+html.theme-dark .fk-wizard.is-reception .fk-wizard-dot {
   background: var(--ss-palette-13253d);
   color: var(--ss-color-border-strong);
 }
 
-html.theme-dark .fk-wizard-step.is-active {
+html.theme-dark .fk-wizard.is-reception .fk-wizard-step.is-active {
   background: var(--ss-alpha-16-184-148-120);
   color: var(--ss-palette-6ee7b7);
 }
 
-html.theme-dark .fk-wizard-step.is-done {
+html.theme-dark .fk-wizard.is-reception .fk-wizard-step.is-done {
   color: var(--ss-palette-6ee7b7);
 }

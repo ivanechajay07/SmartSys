@@ -283,7 +283,6 @@ export default function AppLayout() {
                       <NavLink
                         to={item.to}
                         end={item.to === '/'}
-                        title={compact ? item.label : undefined}
                         data-tooltip={item.label}
                         aria-label={item.label}
                         className={({ isActive }) =>

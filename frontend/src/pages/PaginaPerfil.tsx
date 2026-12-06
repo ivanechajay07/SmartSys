@@ -489,7 +489,7 @@ export default function PaginaPerfil() {
                     <Button type="submit" loading={mfaBusy} disabled={mfaCode.length !== 6}>
                       Activar MFA
                     </Button>
-                    <Button type="button" variant="ghost" onClick={() => setMfaSetup(null)}>
+                    <Button type="button" variant="danger" onClick={() => setMfaSetup(null)}>
                       Cancelar
                     </Button>
                   </div>

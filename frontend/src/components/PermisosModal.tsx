@@ -100,7 +100,7 @@ export function PermisosRolModal({
       size="xl"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button loading={busy} disabled={loading || Boolean(error)} onClick={save}>
             Guardar permisos
           </Button>

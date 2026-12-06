@@ -1227,7 +1227,7 @@ function PointModal({ open, entity, onClose, onSaved }: { open: boolean; entity:
       size="md"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button loading={busy} disabled={!form.nombre} onClick={submit}>Registrar</Button>
         </>
       }
@@ -1769,7 +1769,7 @@ function TdrItemModal({ open, tdr, products, onClose, onSaved }: { open: boolean
   return (
     <Modal open={open} title={`Nuevo item · TDR ${tdr?.version ?? ''}`} onClose={onClose} size="lg" footer={
       <>
-        <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+        <Button variant="danger" onClick={onClose}>Cancelar</Button>
         <Button
           loading={busy}
           disabled={!form.productoId || !form.cantidadTotal || !form.cantidadPorEntrega}

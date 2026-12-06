@@ -11,8 +11,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -54,6 +56,15 @@ public class ControladorRecepcion {
                 request.items().stream().map(i -> new ServicioRecepcion.Item(i.productoId(),
                         i.cantidadRecibida(), i.cantidadRechazada(), i.observaciones())).toList(),
                 request.observaciones(), request.evidenciaUrl(), UsuarioActual.get());
+    }
+
+    @PostMapping(value = "/dispatches/{id}/receptions/{receptionId}/evidence/upload",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@permisos.puede('RECEPCIONES','CREAR')")
+    public Evidencia uploadEvidence(@PathVariable Long id, @PathVariable Long receptionId,
+                                    @RequestPart("file") MultipartFile file,
+                                    @RequestParam(required = false) String observaciones) {
+        return service.addEvidenceFile(id, receptionId, file, observaciones, UsuarioActual.get());
     }
 
     public record RecepcionRequest(@NotBlank String recibidoPor, String documentoIdentidad,
