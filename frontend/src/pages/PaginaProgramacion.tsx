@@ -751,7 +751,7 @@ function GenerateScheduleModal({
       size="xl"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button variant="soft" onClick={loadPreview} loading={loading} disabled={!itemId || !pointId}>
             Previsualizar fechas
           </Button>

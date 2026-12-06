@@ -734,3 +734,104 @@ html.theme-dark body .app-sidebar .sidebar-link.sidebar-link-active:focus-visibl
 html.theme-dark body .app-sidebar .sidebar-link.sidebar-link-active:focus-visible .sidebar-link-icon {
   color: var(--ss-palette-ffffff) !important;
 }
+
+/* Mejora de contraste del sidebar en tema oscuro */
+html.theme-dark body .app-sidebar .sidebar-link:not(.sidebar-link-active) {
+  color: #d7e6ef !important;
+}
+html.theme-dark body .app-sidebar .sidebar-link:not(.sidebar-link-active) .sidebar-link-icon {
+  color: #93b9ca !important;
+}
+html.theme-dark body .app-sidebar .sidebar-link:not(.sidebar-link-active):hover {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+html.theme-dark body .app-sidebar .sidebar-section-title {
+  color: #a9c6d4 !important;
+}
+
+
+/* Correcciones de contraste para tema oscuro */
+html.theme-dark body table thead th {
+  color: var(--ss-color-text-subtle) !important;
+}
+html.theme-dark body table tbody td,
+html.theme-dark body table tbody td [class*="text-slate-"] {
+  color: var(--ss-color-text) !important;
+}
+html.theme-dark body .requests-code,
+html.theme-dark body .requests-user {
+  color: var(--ss-color-text-subtle) !important;
+}
+html.theme-dark body .bg-slate-100.text-slate-700 {
+  background-color: var(--ss-palette-1e2f47) !important;
+  color: var(--ss-color-text) !important;
+  box-shadow: inset 0 0 0 1px var(--ss-palette-263449) !important;
+}
+html.theme-dark body .input,
+html.theme-dark body select,
+html.theme-dark body textarea {
+  color: var(--ss-color-text) !important;
+}
+html.theme-dark body .input::placeholder,
+html.theme-dark body select::placeholder,
+html.theme-dark body textarea::placeholder {
+  color: var(--ss-color-text-subtle) !important;
+}
+html.theme-dark body .app-user-menu {
+  background: var(--ss-palette-0b1728) !important;
+}
+html.theme-dark body .app-user-menu .text-slate-800 {
+  color: var(--ss-color-text) !important;
+}
+html.theme-dark body .app-user-menu .text-slate-500 {
+  color: var(--ss-color-text-subtle) !important;
+}
+html.theme-dark body .bg-white {
+  background-color: var(--ss-palette-0b1728) !important;
+}
+html.theme-dark body .bg-slate-50 {
+  background-color: var(--ss-palette-0f1c2e) !important;
+}
+html.theme-dark body .programacion-calendar-panel {
+  background: var(--ss-palette-0b1728) !important;
+  color: var(--ss-color-text) !important;
+  border-color: var(--ss-palette-263449) !important;
+}
+html.theme-dark body .calendar-grid {
+  background: var(--ss-palette-0b1728) !important;
+}
+html.theme-dark body .calendar-day {
+  background: var(--ss-palette-0b1728) !important;
+  border-color: var(--ss-palette-263449) !important;
+  color: var(--ss-color-text) !important;
+}
+html.theme-dark body .calendar-day.is-outside {
+  background: var(--ss-palette-070f1c) !important;
+  color: var(--ss-color-text-subtle) !important;
+}
+html.theme-dark body .calendar-day-number {
+  color: var(--ss-color-text) !important;
+}
+html.theme-dark body .calendar-nav {
+  background: var(--ss-palette-13253d) !important;
+  color: var(--ss-color-text) !important;
+}
+html.theme-dark body .calendar-weekdays {
+  background: var(--ss-palette-0b1728) !important;
+  color: var(--ss-color-text-subtle) !important;
+}
+html.theme-dark body .calendar-toolbar,
+html.theme-dark body .calendar-heading {
+  color: var(--ss-color-text) !important;
+}
+
+
+/* Tooltip del sidebar colapsado en tema oscuro */
+html.theme-dark .app-shell.is-collapsed .app-sidebar-desktop .sidebar-link:hover::after,
+html.theme-dark .app-shell.is-collapsed .app-sidebar-desktop .sidebar-link:focus-visible::after {
+  border-color: var(--ss-alpha-148-163-184-260) !important;
+  background: var(--ss-palette-0b1728) !important;
+  color: var(--ss-color-text) !important;
+  box-shadow: 0 16px 34px -20px var(--ss-alpha-0-0-0-900) !important;
+}

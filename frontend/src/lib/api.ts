@@ -15,7 +15,6 @@ const cookieOptions = {
 export const api = axios.create({
   baseURL: API_BASE,
   timeout: 30_000,
-  headers: { 'Content-Type': 'application/json' },
   ...cookieOptions,
 });
 

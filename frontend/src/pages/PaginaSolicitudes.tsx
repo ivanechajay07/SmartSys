@@ -857,7 +857,7 @@ function CreateRequestModal({
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="danger" onClick={onClose}>
             Cancelar
           </Button>
           <Button type="submit" form="request-form" loading={isSubmitting}>

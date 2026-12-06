@@ -295,7 +295,7 @@ export default function PaginaDesignSystem() {
         onClose={() => setModalOpen(false)}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setModalOpen(false)}>Cancelar</Button>
+            <Button variant="danger" onClick={() => setModalOpen(false)}>Cancelar</Button>
             <Button variant="primary" onClick={() => setModalOpen(false)}>Confirmar</Button>
           </>
         }

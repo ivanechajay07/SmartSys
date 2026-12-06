@@ -325,3 +325,15 @@ html.theme-dark .fk-wizard-back:hover {
     animation: none;
   }
 }
+
+/* Boton cancelar del wizard en rojo */
+.fk-wizard-cancel {
+  border: 1px solid var(--ss-color-danger);
+  background: var(--ss-color-danger);
+  color: var(--ss-palette-ffffff);
+}
+
+.fk-wizard-cancel:hover {
+  background: var(--ss-palette-be123c);
+  color: var(--ss-palette-ffffff);
+}

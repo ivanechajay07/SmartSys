@@ -497,7 +497,7 @@ function CreateDispatchModal({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button onClick={submit} loading={loading} disabled={!scheduleId || !cantidad}>
             <Truck className="h-4 w-4" /> Crear despacho
           </Button>

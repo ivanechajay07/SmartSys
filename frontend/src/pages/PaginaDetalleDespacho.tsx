@@ -11,7 +11,6 @@ import {
   Eraser,
   ExternalLink,
   FileText,
-  Link2,
   MapPin,
   Navigation,
   Package,
@@ -70,6 +69,33 @@ import '@/styles/dispatch.css';
 import '@/styles/dispatch-modals.css';
 
 type ModalKind = 'prepare' | 'assign' | 'deliver' | 'cancel' | 'incident' | 'evidence' | 'reception' | 'route' | null;
+
+﻿function EvidenceThumb({ item, onOpen }: { item: Evidencia; onOpen: (item: Evidencia) => void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const isImage = !item.nombreArchivo || /\.(jpe?g|png|webp)$/i.test(item.nombreArchivo);
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    if (!isImage) return;
+    if (item.url.startsWith('/dispatches/')) {
+      api.get(item.url, { responseType: 'blob' }).then(({ data }) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(data as Blob);
+        setSrc(objectUrl);
+      }).catch(() => undefined);
+    } else {
+      const safe = safeUrl(item.url);
+      if (safe) setSrc(safe);
+    }
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [item.url, isImage]);
+  return (
+    <button type="button" className="evidence-timeline-thumb" onClick={() => onOpen(item)} aria-label={'Abrir ' + (item.nombreArchivo ?? 'evidencia')}>
+      {src ? <img src={src} alt={item.observaciones || item.nombreArchivo || 'Evidencia del despacho'} loading="lazy" /> : <FileText className="h-6 w-6" />}
+    </button>
+  );
+}
+
 
 export default function PaginaDetalleDespacho() {
   const { id } = useParams();
@@ -148,6 +174,68 @@ export default function PaginaDetalleDespacho() {
     }
   };
 
+  const submitIncident = async (body: { tipo: string; descripcion: string }, file: File | null) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const created = await api.post<IncidenciaDespacho>('/dispatches/' + dispatchId + '/incidents', body);
+      if (file && created.data?.id) {
+        const form = new FormData();
+        form.append('file', file);
+        form.append('tipo', 'INCIDENCIA-' + created.data.id);
+        form.append('observaciones', body.descripcion);
+        await api.post('/dispatches/' + dispatchId + '/evidence/upload', form);
+      }
+      setModal(null);
+      toastSuccess('Incidencia registrada.');
+      refresh();
+    } catch (error) {
+      setActionError(apiErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitReception = async (
+    body: {
+      recibidoPor: string;
+      documentoIdentidad: string;
+      observaciones: string;
+      items: { productoId: number; cantidadRecibida: number; cantidadRechazada: number; observaciones: string }[];
+    },
+    files: File[],
+  ) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const created = await api.post<Recepcion>(`/dispatches/${dispatchId}/receptions`, body);
+      let fallidos = 0;
+      if (created.data?.id) {
+        for (const file of files) {
+          const form = new FormData();
+          form.append('file', file);
+          if (body.observaciones) form.append('observaciones', body.observaciones);
+          try {
+            await api.post(`/dispatches/${dispatchId}/receptions/${created.data.id}/evidence/upload`, form);
+          } catch {
+            fallidos += 1;
+          }
+        }
+      }
+      setModal(null);
+      if (fallidos > 0) {
+        toastError(`La recepción se registró, pero ${fallidos} archivo(s) no se pudieron adjuntar.`);
+      } else {
+        toastSuccess(files.length ? 'Recepción y evidencia registradas.' : 'Recepción registrada.');
+      }
+      refresh();
+    } catch (error) {
+      setActionError(apiErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openEvidence = async (item: Evidencia) => {
     if (!item.url.startsWith('/dispatches/')) {
       const safe = safeUrl(item.url);
@@ -187,6 +275,8 @@ export default function PaginaDetalleDespacho() {
   const totals = { committed, prepared, dispatched, progress };
 
   const openIncidents = (incidents.data ?? []).filter((item) => item.estado === 'ABIERTA').length;
+  const alreadyReceived = (receptions.data?.length ?? 0) > 0;
+  const timelineEvidence = (evidence.data ?? []).filter((item) => !item.tipo.startsWith('INCIDENCIA-'));
   const steps = [
     { key: 'BORRADOR', label: 'Borrador', hint: 'Creado', Icon: FileText },
     { key: 'PREPARADO', label: 'Preparado', hint: 'Almacén', Icon: PackageCheck },
@@ -259,7 +349,7 @@ export default function PaginaDetalleDespacho() {
         <ModuleKpi
           label="Novedades"
           value={openIncidents}
-          hint={`${incidents.data?.length ?? 0} incidencias · ${evidence.data?.length ?? 0} evidencias`}
+          hint={`${incidents.data?.length ?? 0} incidencias · ${timelineEvidence.length} evidencias`}
           icon={<AlertTriangle className="h-5 w-5" />}
           tone={openIncidents > 0 ? 'rose' : 'amber'}
           delay="mod-reveal-4"
@@ -444,21 +534,29 @@ export default function PaginaDetalleDespacho() {
               </div>
               <div className="dispatch-list">
                 {incidents.data?.length ? (
-                  incidents.data.map((item) => (
-                    <div key={item.id} className="dispatch-list-item">
-                      <span className="dispatch-list-icon is-amber">
-                        <AlertTriangle className="h-4 w-4" />
-                      </span>
-                      <div className="dispatch-list-copy">
-                        <div className="flex items-center justify-between gap-2">
-                          <p>{stateLabel(item.tipo)}</p>
-                          <Badge tone={item.estado === 'ABIERTA' ? 'amber' : 'green'}>{item.estado}</Badge>
+                  <div className="evidence-timeline is-incident">
+                    {incidents.data.map((item) => {
+                      const image = (evidence.data ?? []).find((itemEvidence) => itemEvidence.tipo === 'INCIDENCIA-' + item.id);
+                      return (
+                        <div key={item.id} className="evidence-timeline-item">
+                          <span className="evidence-timeline-marker is-incident"><AlertTriangle className="h-3.5 w-3.5" /></span>
+                          <div className="evidence-timeline-card">
+                            {image ? <EvidenceThumb item={image} onOpen={openEvidence} /> : <span className="incident-timeline-empty"><AlertTriangle className="h-6 w-6" /></span>}
+                            <div className="evidence-timeline-copy">
+                              <div className="evidence-timeline-head">
+                                <strong>{stateLabel(item.tipo)}</strong>
+                                <Badge tone={item.estado === 'ABIERTA' ? 'amber' : 'green'}>{item.estado}</Badge>
+                              </div>
+                              <p className="evidence-timeline-description">{item.descripcion}</p>
+                              <span className="evidence-timeline-user">
+                                {formatDateTime(item.fecha)} · {item.usuario?.nombres ?? 'usuario'} {item.usuario?.apellidos ?? ''}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                        <p className="dispatch-list-text">{item.descripcion}</p>
-                        <span className="dispatch-list-meta">{formatDateTime(item.fecha)}</span>
-                      </div>
-                    </div>
-                  ))
+                      );
+                    })}
+                  </div>
                 ) : (
                   <EmptyState title="Sin incidencias" description="No se reportaron novedades en este despacho." />
                 )}
@@ -471,50 +569,47 @@ export default function PaginaDetalleDespacho() {
                   <p className="dispatch-panel-eyebrow">Soporte</p>
                   <h3>Evidencias</h3>
                 </div>
-                <Badge tone={(evidence.data?.length ?? 0) > 0 ? 'blue' : 'slate'}>
-                  {evidence.data?.length ?? 0}
+                <Badge tone={(timelineEvidence.length) > 0 ? 'blue' : 'slate'}>
+                  {timelineEvidence.length}
                 </Badge>
               </div>
               <div className="dispatch-list">
-                {evidence.data?.length ? (
-                  evidence.data.map((item) => (
-                    <div key={item.id} className="dispatch-list-item">
-                      <span className="dispatch-list-icon is-sky">
-                        <Camera className="h-4 w-4" />
-                      </span>
-                      <div className="dispatch-list-copy">
-                        <p>{stateLabel(item.tipo)}</p>
-                        {item.url.startsWith('/dispatches/') ? (
-                          <button
-                            type="button"
-                            className="dispatch-evidence-link"
-                            onClick={() => openEvidence(item)}
-                          >
-                            <FileText className="h-3.5 w-3.5" />
-                            {item.nombreArchivo ?? 'Ver archivo adjunto'}
-                            <ExternalLink className="h-3 w-3" />
-                          </button>
-                        ) : safeUrl(item.url) ? (
-                          <a
-                            href={safeUrl(item.url)}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            className="dispatch-evidence-link"
-                          >
-                            <FileText className="h-3.5 w-3.5" />
-                            {item.nombreArchivo ?? item.url}
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        ) : (
-                          <span className="dispatch-list-meta">URL de evidencia no válida</span>
-                        )}
-                        <span className="dispatch-list-meta">{formatDateTime(item.fecha)}</span>
+                ﻿{timelineEvidence.length ? (
+                  <div className="evidence-timeline">
+                    {timelineEvidence.map((item) => (
+                      <div key={item.id} className="evidence-timeline-item">
+                        <span className="evidence-timeline-marker"><Camera className="h-3.5 w-3.5" /></span>
+                        <div className="evidence-timeline-card">
+                          <EvidenceThumb item={item} onOpen={openEvidence} />
+                          <div className="evidence-timeline-copy">
+                            <div className="evidence-timeline-head">
+                              <strong>{stateLabel(item.tipo)}</strong>
+                              <span>{formatDateTime(item.fecha)}</span>
+                            </div>
+                            <p className="evidence-timeline-description">
+                              {item.observaciones?.trim() || item.nombreArchivo || 'Evidencia adjunta al despacho.'}
+                            </p>
+                            {item.url.startsWith('/dispatches/') ? (
+                              <button type="button" className="dispatch-evidence-link" onClick={() => openEvidence(item)}>
+                                <FileText className="h-3.5 w-3.5" /> {item.nombreArchivo ?? 'Ver archivo adjunto'} <ExternalLink className="h-3 w-3" />
+                              </button>
+                            ) : safeUrl(item.url) ? (
+                              <a href={safeUrl(item.url)} target="_blank" rel="noreferrer noopener" className="dispatch-evidence-link">
+                                <FileText className="h-3.5 w-3.5" /> {item.nombreArchivo ?? item.url} <ExternalLink className="h-3 w-3" />
+                              </a>
+                            ) : (
+                              <span className="dispatch-list-meta">URL de evidencia no válida</span>
+                            )}
+                            <span className="evidence-timeline-user">Registrado por {item.usuario?.nombres ?? 'usuario'} {item.usuario?.apellidos ?? ''}</span>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 ) : (
                   <EmptyState title="Sin evidencias" description="Adjunta fotos o actas como respaldo." />
                 )}
+
               </div>
             </Card>
           </div>
@@ -572,7 +667,7 @@ export default function PaginaDetalleDespacho() {
                   <Send className="h-4 w-4" /> Registrar entrega
                 </Button>
               )}
-              {['ENTREGADO', 'ENTREGADO_PARCIAL'].includes(state) && canReception && (
+              {['ENTREGADO', 'ENTREGADO_PARCIAL'].includes(state) && canReception && !alreadyReceived && (
                 <Button className="w-full" onClick={() => setModal('reception')}>
                   <PackageCheck className="h-4 w-4" /> Registrar recepción
                 </Button>
@@ -690,14 +785,13 @@ export default function PaginaDetalleDespacho() {
         onClose={() => setModal(null)}
         busy={busy}
         error={actionError}
-        onSubmit={(body) => runAction('/incidents', body, 'Incidencia registrada.')}
+        onSubmit={submitIncident}
       />
       <EvidenceModal
         open={modal === 'evidence'}
         onClose={() => setModal(null)}
         busy={busy}
         error={actionError}
-        onSubmit={(body) => runAction('/evidence', body, 'Evidencia registrada.')}
         onUpload={uploadEvidence}
       />
       <ReceptionModal
@@ -706,7 +800,7 @@ export default function PaginaDetalleDespacho() {
         details={data.detalles}
         busy={busy}
         error={actionError}
-        onSubmit={(body) => runAction('/receptions', body, 'Recepción registrada.')}
+        onSubmit={submitReception}
       />
       <RouteModal
         open={modal === 'route'}
@@ -749,7 +843,7 @@ function PrepareModal({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button
             loading={busy}
             onClick={() =>
@@ -831,7 +925,7 @@ function AssignModal({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button
             loading={busy}
             disabled={!driverId}
@@ -932,7 +1026,7 @@ function DeliverModal({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button
             loading={busy}
             onClick={() =>
@@ -1047,10 +1141,11 @@ function IncidentModal({
   onClose: () => void;
   busy: boolean;
   error: string | null;
-  onSubmit: (body: { tipo: string; descripcion: string }) => void;
+  onSubmit: (body: { tipo: string; descripcion: string }, file: File | null) => void;
 }) {
   const [tipo, setTipo] = useState('RETRASO');
   const [descripcion, setDescripcion] = useState('');
+  const [file, setFile] = useState<File | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -1071,8 +1166,8 @@ function IncidentModal({
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button loading={busy} disabled={descripcion.trim().length < 5} onClick={() => onSubmit({ tipo, descripcion })}>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
+          <Button loading={busy} disabled={descripcion.trim().length < 5} onClick={() => onSubmit({ tipo, descripcion }, file)}>
             Registrar incidencia
           </Button>
         </>
@@ -1143,6 +1238,26 @@ function IncidentModal({
           </Field>
         </FormSection>
 
+        <FormSection
+          icon={<UploadCloud className="h-4 w-4" />}
+          title="Imagen adjunta"
+          description="Adjunta una imagen opcional del hecho"
+        >
+          <label className={clsx('fk-dropzone', file && 'has-file')}>
+            <input
+              type="file"
+              className="sr-only"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+            <span className="fk-dropzone-icon"><UploadCloud className="h-4 w-4" /></span>
+            <span className="fk-dropzone-copy">
+              <strong>{file ? file.name : 'Seleccionar imagen'}</strong>
+              <small>JPG, PNG o WEBP · máximo 8 MB</small>
+            </span>
+          </label>
+        </FormSection>
+
         <FormNote icon={<Clock className="h-3.5 w-3.5" />} tone="warn">
           La incidencia no cancela el despacho. Podrás continuar la ruta y registrar evidencias desde el detalle.
         </FormNote>
@@ -1158,40 +1273,37 @@ const EVIDENCE_TYPES = [
   { value: 'OTRO', label: 'Otro', hint: 'Evidencia adicional', Icon: UploadCloud },
 ] as const;
 
+const EVIDENCE_MAX_BYTES = 8 * 1024 * 1024;
+const EVIDENCE_ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
 function EvidenceModal({
   open,
   onClose,
   busy,
   error,
-  onSubmit,
   onUpload,
 }: {
   open: boolean;
   onClose: () => void;
   busy: boolean;
   error: string | null;
-  onSubmit: (body: { tipo: string; url: string; nombreArchivo: string; observaciones: string }) => void;
   onUpload: (file: File, tipo: string, observaciones: string) => void;
 }) {
   const [tipo, setTipo] = useState('FOTO');
-  const [modo, setModo] = useState<'archivo' | 'url'>('archivo');
   const [file, setFile] = useState<File | null>(null);
-  const [url, setUrl] = useState('');
-  const [nombre, setNombre] = useState('');
   const [observaciones, setObservaciones] = useState('');
   const [dragging, setDragging] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setTipo('FOTO');
-    setModo('archivo');
     setFile(null);
-    setUrl('');
-    setNombre('');
     setObservaciones('');
     setDragging(false);
+    setFileError(null);
   }, [open]);
 
   useEffect(() => {
@@ -1205,36 +1317,54 @@ function EvidenceModal({
   }, [file]);
 
   const selectedType = EVIDENCE_TYPES.find((item) => item.value === tipo) ?? EVIDENCE_TYPES[0];
-  const valido = modo === 'archivo' ? Boolean(file) : url.trim().length >= 5;
+  const isImage = Boolean(file && file.type.startsWith('image/'));
+  const valido = Boolean(file) && !fileError;
 
   const guardar = () => {
-    if (modo === 'archivo' && file) {
-      onUpload(file, tipo, observaciones);
-    } else {
-      onSubmit({ tipo, url, nombreArchivo: nombre, observaciones });
-    }
+    if (file && !fileError) onUpload(file, tipo, observaciones);
   };
 
   const pickFile = (nextFile: File | null) => {
     if (!nextFile) return;
+    if (!EVIDENCE_ACCEPTED.includes(nextFile.type)) {
+      setFile(null);
+      setFileError('Formato no permitido. Adjunta una imagen JPG, PNG, WEBP o un documento PDF.');
+      if (fileInput.current) fileInput.current.value = '';
+      return;
+    }
+    if (nextFile.size > EVIDENCE_MAX_BYTES) {
+      setFile(null);
+      setFileError('El archivo supera el límite de 8 MB.');
+      if (fileInput.current) fileInput.current.value = '';
+      return;
+    }
+    setFileError(null);
     setFile(nextFile);
-    if (!nombre) setNombre(nextFile.name.replace(/\.[^.]+$/, ''));
   };
+
+  const clearFile = () => {
+    setFile(null);
+    setFileError(null);
+    if (fileInput.current) fileInput.current.value = '';
+  };
+
+  const formato = file ? (isImage ? 'Imagen' : 'Documento PDF') : '—';
+  const tamano = file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : '—';
 
   return (
     <Modal
       open={open}
       title="Adjuntar evidencia"
-      subtitle="Respalda la entrega con imágenes, documentos o enlaces."
+      subtitle="Adjunta una fotografía o un documento que respalde la entrega."
       icon={<Camera className="h-4 w-4" />}
       tone="sky"
       onClose={onClose}
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button loading={busy} disabled={!valido} onClick={guardar}>
-            Guardar evidencia
+            Adjuntar evidencia
           </Button>
         </>
       }
@@ -1247,18 +1377,12 @@ function EvidenceModal({
           icon={<Camera className="h-6 w-6" />}
           eyebrow={<><UploadCloud className="h-3 w-3" /> Evidencia del despacho</>}
           title={selectedType.label}
-          subtitle={
-            modo === 'url' && url
-              ? url
-              : file
-                ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB`
-                : 'Selecciona un archivo o registra un enlace autorizado'
-          }
+          subtitle={file ? `${file.name} · ${tamano}` : 'Selecciona una fotografía o un documento para respaldar la entrega'}
           tags={
             <>
-              <FormTag tone={valido ? 'ok' : 'warn'}>{valido ? 'Listo para guardar' : 'Evidencia pendiente'}</FormTag>
-              <FormTag icon={modo === 'archivo' ? <UploadCloud className="h-3 w-3" /> : <Link2 className="h-3 w-3" />}>
-                {modo === 'archivo' ? 'Archivo' : 'URL'}
+              <FormTag tone={valido ? 'ok' : 'warn'}>{valido ? 'Listo para adjuntar' : 'Adjunto pendiente'}</FormTag>
+              <FormTag icon={file && !isImage ? <FileText className="h-3 w-3" /> : <Camera className="h-3 w-3" />}>
+                {file ? formato : 'Foto o documento'}
               </FormTag>
             </>
           }
@@ -1266,8 +1390,8 @@ function EvidenceModal({
             <FormStats
               items={[
                 { label: 'Tipo', value: selectedType.label },
-                { label: 'Modo', value: modo === 'archivo' ? 'Archivo' : 'URL' },
-                { label: 'Tamaño', value: file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : '—' },
+                { label: 'Formato', value: formato },
+                { label: 'Tamaño', value: tamano },
               ]}
             />
           }
@@ -1298,101 +1422,79 @@ function EvidenceModal({
 
         <FormSection
           icon={<UploadCloud className="h-4 w-4" />}
-          title="Archivo o enlace"
-          description="Sube el archivo o registra una URL del repositorio documental"
+          title="Archivo adjunto"
+          description="Fotografía o documento en JPG, PNG, WEBP o PDF"
         >
-          <div className="fk-segmented" role="tablist" aria-label="Método de evidencia">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={modo === 'archivo'}
-              className={modo === 'archivo' ? 'is-active' : ''}
-              onClick={() => setModo('archivo')}
-            >
-              <UploadCloud className="h-3.5 w-3.5" /> Subir archivo
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={modo === 'url'}
-              className={modo === 'url' ? 'is-active' : ''}
-              onClick={() => setModo('url')}
-            >
-              <Link2 className="h-3.5 w-3.5" /> Usar URL
-            </button>
-          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            className="sr-only"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
+          />
 
-          {modo === 'archivo' ? (
-            <>
-              <div
-                className={clsx('fk-dropzone', dragging && 'is-dragging', file && 'has-file')}
-                role="button"
-                tabIndex={0}
-                onClick={() => fileInput.current?.click()}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    fileInput.current?.click();
-                  }
-                }}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  setDragging(false);
-                  pickFile(event.dataTransfer.files?.[0] ?? null);
-                }}
-              >
-                <input
-                  ref={fileInput}
-                  type="file"
-                  className="sr-only"
-                  accept="image/jpeg,image/png,image/webp,application/pdf"
-                  onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
-                />
-                <span className="fk-dropzone-icon"><UploadCloud className="h-5 w-5" /></span>
-                <div className="fk-dropzone-copy">
-                  <strong>{file ? file.name : 'Arrastra tu archivo aquí'}</strong>
-                  <small>
-                    {file
-                      ? `${(file.size / 1024 / 1024).toFixed(2)} MB · ${file.type || 'archivo'}`
-                      : 'o haz clic para seleccionar · JPG, PNG, WEBP o PDF · máximo 8 MB'}
-                  </small>
-                </div>
-                {file && (
-                  <button
-                    type="button"
-                    className="fk-dropzone-remove"
-                    aria-label="Quitar archivo"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setFile(null);
-                      if (fileInput.current) fileInput.current.value = '';
-                    }}
-                  >
-                    <XCircle className="h-4 w-4" />
-                  </button>
-                )}
+          {file ? (
+            <div className="evidence-attach">
+              <div className={clsx('evidence-attach-thumb', !isImage && 'is-document')}>
+                {previewUrl
+                  ? <img src={previewUrl} alt="Vista previa de la evidencia" />
+                  : <FileText className="h-7 w-7" />}
               </div>
-              {previewUrl && (
-                <div className="fk-preview">
-                  <img src={previewUrl} alt="Vista previa de la evidencia" />
-                </div>
-              )}
-            </>
+              <div className="evidence-attach-copy">
+                <strong title={file.name}>{file.name}</strong>
+                <small>{formato} · {tamano}</small>
+                <span className="evidence-attach-ok">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Listo para adjuntar
+                </span>
+              </div>
+              <div className="evidence-attach-actions">
+                <button type="button" className="evidence-attach-button" onClick={() => fileInput.current?.click()}>
+                  Cambiar
+                </button>
+                <button type="button" className="evidence-attach-remove" onClick={clearFile} aria-label="Quitar archivo">
+                  <XCircle className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
           ) : (
-            <FormGrid>
-              <Field label="URL del archivo" hint="Enlace al repositorio documental o almacenamiento autorizado.">
-                <Input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://..." />
-              </Field>
-              <Field label="Nombre de archivo">
-                <Input value={nombre} onChange={(event) => setNombre(event.target.value)} placeholder="acta-recepcion.pdf" />
-              </Field>
-            </FormGrid>
+            <div
+              className={clsx('fk-dropzone evidence-drop', dragging && 'is-dragging')}
+              role="button"
+              tabIndex={0}
+              onClick={() => fileInput.current?.click()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  fileInput.current?.click();
+                }
+              }}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragging(false);
+                pickFile(event.dataTransfer.files?.[0] ?? null);
+              }}
+            >
+              <span className="fk-dropzone-icon"><UploadCloud className="h-5 w-5" /></span>
+              <div className="fk-dropzone-copy">
+                <strong>Arrastra o selecciona tu archivo</strong>
+                <small>Una fotografía o un documento que respalde la entrega</small>
+                <span className="evidence-drop-chips">
+                  <span>JPG</span>
+                  <span>PNG</span>
+                  <span>WEBP</span>
+                  <span>PDF</span>
+                  <span>Máx. 8 MB</span>
+                </span>
+              </div>
+            </div>
           )}
+
+          {fileError && <p className="evidence-attach-error" role="alert">{fileError}</p>}
         </FormSection>
 
         <FormSection
@@ -1408,11 +1510,14 @@ function EvidenceModal({
             />
           </Field>
         </FormSection>
+
+        <FormNote icon={<Camera className="h-3.5 w-3.5" />} tone="info">
+          La evidencia queda vinculada al despacho y se muestra en la línea de tiempo.
+        </FormNote>
       </div>
     </Modal>
   );
 }
-
 function ReceptionModal({
   open,
   onClose,
@@ -1430,16 +1535,19 @@ function ReceptionModal({
     recibidoPor: string;
     documentoIdentidad: string;
     observaciones: string;
-    evidenciaUrl: string;
     items: { productoId: number; cantidadRecibida: number; cantidadRechazada: number; observaciones: string }[];
-  }) => void;
+  }, files: File[]) => void;
 }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [recibidoPor, setRecibidoPor] = useState('');
   const [documento, setDocumento] = useState('');
   const [observaciones, setObservaciones] = useState('');
-  const [evidenciaUrl, setEvidenciaUrl] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<(string | null)[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [values, setValues] = useState<Record<number, { recibida: string; rechazada: string }>>({});
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -1447,7 +1555,9 @@ function ReceptionModal({
     setRecibidoPor('');
     setDocumento('');
     setObservaciones('');
-    setEvidenciaUrl('');
+    setFiles([]);
+    setDragging(false);
+    setFileError(null);
     setValues(
       Object.fromEntries(
         details.map((det) => [
@@ -1460,6 +1570,43 @@ function ReceptionModal({
       ),
     );
   }, [open, details]);
+
+  useEffect(() => {
+    const urls = files.map((file) => (file.type.startsWith('image/') ? URL.createObjectURL(file) : null));
+    setPreviews(urls);
+    return () => urls.forEach((url) => {
+      if (url) URL.revokeObjectURL(url);
+    });
+  }, [files]);
+
+  const addFiles = (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    const accepted: File[] = [];
+    let message: string | null = null;
+    for (const file of Array.from(list)) {
+      if (!EVIDENCE_ACCEPTED.includes(file.type)) {
+        message = 'Solo se permiten imágenes JPG, PNG, WEBP o documentos PDF.';
+        continue;
+      }
+      if (file.size > EVIDENCE_MAX_BYTES) {
+        message = 'Cada archivo debe pesar como máximo 8 MB.';
+        continue;
+      }
+      const duplicated = files.some((item) => item.name === file.name && item.size === file.size);
+      if (!duplicated) accepted.push(file);
+    }
+    if (files.length + accepted.length > 6) {
+      setFileError('Puedes adjuntar hasta 6 archivos por recepción.');
+      return;
+    }
+    if (accepted.length) setFiles((prev) => [...prev, ...accepted]);
+    setFileError(message);
+  };
+
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, position) => position !== index));
+    setFileError(null);
+  };
 
   const totals = details.reduce(
     (acc, det) => {
@@ -1484,7 +1631,7 @@ function ReceptionModal({
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={step === 1 ? onClose : () => setStep((current) => (current - 1) as 1 | 2 | 3)}>
+          <Button variant={step === 1 ? 'danger' : 'secondary'} onClick={step === 1 ? onClose : () => setStep((current) => (current - 1) as 1 | 2 | 3)}>
             {step === 1 ? 'Cancelar' : 'Atrás'}
           </Button>
           {step < 3 ? (
@@ -1504,14 +1651,13 @@ function ReceptionModal({
                   recibidoPor,
                   documentoIdentidad: documento,
                   observaciones,
-                  evidenciaUrl,
                   items: details.map((det) => ({
                     productoId: det.producto.id,
                     cantidadRecibida: Number(values[det.producto.id]?.recibida ?? 0),
                     cantidadRechazada: Number(values[det.producto.id]?.rechazada ?? 0),
                     observaciones: '',
                   })),
-                })
+                }, files)
               }
             >
               Registrar recepción
@@ -1523,7 +1669,7 @@ function ReceptionModal({
       <div className="fk-form">
         {error && <ErrorAlert message={error} />}
 
-        <div className="fk-wizard" aria-label={`Paso ${step} de 3`}>
+        <div className="fk-wizard is-reception" aria-label={`Paso ${step} de 3`}>
           {['Responsable', 'Productos', 'Evidencia'].map((label, index) => {
             const value = (index + 1) as 1 | 2 | 3;
             return (
@@ -1654,7 +1800,7 @@ function ReceptionModal({
         <FormSection
           icon={<FileText className="h-4 w-4" />}
           title="Observaciones y evidencia"
-          description="Documenta daños, faltantes o el enlace del acta firmada"
+          description="Documenta daños o faltantes y adjunta fotos o documentos del acta"
         >
           <Field label="Observaciones">
             <Textarea
@@ -1663,9 +1809,99 @@ function ReceptionModal({
               onChange={(event) => setObservaciones(event.target.value)}
             />
           </Field>
-          <Field label="Evidencia (URL)" className="fk-gap-top">
-            <Input value={evidenciaUrl} onChange={(event) => setEvidenciaUrl(event.target.value)} placeholder="https://..." />
-          </Field>
+
+          <div className="reception-evidence fk-gap-top">
+            <div className="reception-evidence-head">
+              <div>
+                <strong>Fotos y documentos</strong>
+                <small>Adjunta el acta firmada, fotos del empaque o documentos de sustento</small>
+              </div>
+              <Badge tone={files.length ? 'green' : 'slate'}>
+                {files.length} {files.length === 1 ? 'adjunto' : 'adjuntos'}
+              </Badge>
+            </div>
+
+            <input
+              ref={fileInput}
+              type="file"
+              className="sr-only"
+              multiple
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              onChange={(event) => {
+                addFiles(event.target.files);
+                event.target.value = '';
+              }}
+            />
+
+            <div
+              className={clsx('fk-dropzone evidence-drop', dragging && 'is-dragging')}
+              role="button"
+              tabIndex={0}
+              onClick={() => fileInput.current?.click()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  fileInput.current?.click();
+                }
+              }}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragging(false);
+                addFiles(event.dataTransfer.files);
+              }}
+            >
+              <span className="fk-dropzone-icon"><UploadCloud className="h-5 w-5" /></span>
+              <div className="fk-dropzone-copy">
+                <strong>Arrastra o selecciona tus archivos</strong>
+                <small>Fotografías o documentos que respalden la recepción</small>
+                <span className="evidence-drop-chips">
+                  <span>JPG</span>
+                  <span>PNG</span>
+                  <span>WEBP</span>
+                  <span>PDF</span>
+                  <span>Máx. 8 MB c/u</span>
+                </span>
+              </div>
+            </div>
+
+            {fileError && <p className="evidence-attach-error" role="alert">{fileError}</p>}
+
+            {files.length > 0 && (
+              <div className="reception-attach-list">
+                {files.map((file, index) => {
+                  const isImage = file.type.startsWith('image/');
+                  return (
+                    <div className="evidence-attach" key={file.name + file.size + index}>
+                      <div className={clsx('evidence-attach-thumb', !isImage && 'is-document')}>
+                        {previews[index]
+                          ? <img src={previews[index] as string} alt={file.name} />
+                          : <FileText className="h-7 w-7" />}
+                      </div>
+                      <div className="evidence-attach-copy">
+                        <strong title={file.name}>{file.name}</strong>
+                        <small>{isImage ? 'Imagen' : 'Documento PDF'} · {(file.size / 1024 / 1024).toFixed(2)} MB</small>
+                      </div>
+                      <div className="evidence-attach-actions">
+                        <button
+                          type="button"
+                          className="evidence-attach-remove"
+                          onClick={() => removeFile(index)}
+                          aria-label={`Quitar ${file.name}`}
+                        >
+                          <XCircle className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </FormSection>
         )}
 
@@ -1678,7 +1914,6 @@ function ReceptionModal({
     </Modal>
   );
 }
-
 const FIRMA_TIPOS: TipoFirmaHojaRuta[] = ['DESPACHO', 'TRANSPORTISTA', 'RECEPCION'];
 
 function firmasIniciales(): Record<TipoFirmaHojaRuta, FirmaHojaRuta> {

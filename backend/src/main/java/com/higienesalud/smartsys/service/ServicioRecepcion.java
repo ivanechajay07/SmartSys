@@ -12,9 +12,11 @@ import com.higienesalud.smartsys.service.ServicioNotificacion;
 import com.higienesalud.smartsys.model.Rol;
 import com.higienesalud.smartsys.model.Usuario;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Base64;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -55,6 +57,9 @@ public class ServicioRecepcion {
                               Usuario usuario) {
         Despacho despacho = despachoDao.findById(despachoId)
                 .orElseThrow(() -> new ExcepcionNoEncontrada("Despacho no encontrado"));
+        if (!Dao.findByDespachoId(despachoId).isEmpty()) {
+            throw new ExcepcionNegocio("Ya se registró una recepción para este despacho");
+        }
         if (despacho.getEstado() == EstadoDespacho.CANCELADO || despacho.getEstado() == EstadoDespacho.BORRADOR) {
             throw new ExcepcionNegocio("El despacho no puede recibirse en su estado actual");
         }
@@ -122,6 +127,31 @@ public class ServicioRecepcion {
                     "Estado de recepción: " + saved.getEstado(), conforme ? "INFO" : "ALERTA");
         }
         return saved;
+    }
+
+    @Transactional
+    public Evidencia addEvidenceFile(Long despachoId, Long recepcionId, MultipartFile file,
+                                     String observaciones, Usuario usuario) {
+        Recepcion recepcion = Dao.findById(recepcionId)
+                .orElseThrow(() -> new ExcepcionNoEncontrada("Recepción no encontrada"));
+        if (!recepcion.getDespacho().getId().equals(despachoId)) {
+            throw new ExcepcionNoEncontrada("Recepción no encontrada");
+        }
+        ValidadorEvidencia.Archivo archivo = ValidadorEvidencia.validar(file);
+        Evidencia evidencia = evidenciaDao.save(Evidencia.builder()
+                .despacho(recepcion.getDespacho())
+                .recepcionId(recepcionId)
+                .tipo("RECEPCION")
+                .url("")
+                .nombreArchivo(archivo.nombreArchivo())
+                .observaciones(observaciones)
+                .usuario(usuario)
+                .fecha(LocalDateTime.now())
+                .contenido(Base64.getEncoder().encodeToString(archivo.contenido()))
+                .tipoMime(archivo.tipoMime())
+                .build());
+        evidencia.setUrl("/dispatches/" + despachoId + "/evidence/" + evidencia.getId() + "/file");
+        return evidenciaDao.save(evidencia);
     }
 
     @Transactional(readOnly = true)

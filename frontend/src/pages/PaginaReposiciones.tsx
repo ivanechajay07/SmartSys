@@ -622,7 +622,7 @@ function CreateReplenishmentModal({
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="danger" onClick={onClose}>Cancelar</Button>
           <Button type="submit" form="replenishment-form" loading={isSubmitting}>
             <RefreshCcw className="h-4 w-4" /> Registrar
           </Button>

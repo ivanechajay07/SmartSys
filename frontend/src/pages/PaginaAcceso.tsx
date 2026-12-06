@@ -703,7 +703,7 @@ export default function PaginaAcceso() {
             <Button onClick={() => setRecoverOpen(false)}>Entendido</Button>
           ) : (
             <>
-              <Button variant="secondary" onClick={() => setRecoverOpen(false)}>
+              <Button variant="danger" onClick={() => setRecoverOpen(false)}>
                 Cancelar
               </Button>
               <Button
