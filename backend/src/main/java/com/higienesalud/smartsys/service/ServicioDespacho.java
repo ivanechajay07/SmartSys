@@ -101,6 +101,22 @@ public class ServicioDespacho {
         if (comprometida.compareTo(programacion.getSaldoPendiente()) > 0) {
             throw new ExcepcionNegocio("La cantidad supera el saldo pendiente de la programación");
         }
+        SolicitudMaterial solicitud = null;
+        if (solicitudId != null) {
+            boolean activo = Dao.findBySolicitudIdOrderByFechaDesc(solicitudId).stream()
+                    .anyMatch(d -> d.getEstado() != EstadoDespacho.CANCELADO
+                            && d.getEstado() != EstadoDespacho.ENTREGADO
+                            && d.getEstado() != EstadoDespacho.ENTREGADO_PARCIAL);
+            if (activo) {
+                throw new ExcepcionNegocio("Ya existe un despacho activo para esta solicitud");
+            }
+            solicitud = ServicioSolicitud.prepareDispatch(solicitudId,
+                    programacion.getProducto().getId(), comprometida);
+            if (!programacion.getEntidad().getId().equals(solicitud.getEntidad().getId())
+                    || !programacion.getPuntoEntrega().getId().equals(solicitud.getPuntoEntrega().getId())) {
+                throw new ExcepcionNegocio("La programación no corresponde a la entidad o punto de la solicitud");
+            }
+        }
         Usuario responsable = usuarioDao.findById(responsableId)
                 .orElseThrow(() -> new ExcepcionNoEncontrada("Responsable no encontrado"));
 
@@ -119,6 +135,7 @@ public class ServicioDespacho {
                 .contrato(programacion.getContrato())
                 .tdr(programacion.getTdrItem().getTdr())
                 .programacion(programacion)
+                .solicitud(solicitud)
                 .fecha(LocalDate.now())
                 .responsable(responsable)
                 .estado(EstadoDespacho.BORRADOR)
