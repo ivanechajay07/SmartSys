@@ -33,6 +33,7 @@ public class ServicioSolicitud {
     private final ServicioInventario ServicioInventario;
     private final ServicioNotificacion ServicioNotificacion;
     private final OrdenServicioDao ordenServicioDao;
+    private final DespachoDao despachoDao;
 
     public ServicioSolicitud(SolicitudMaterialDao Dao,
                             EntidadPublicaDao entidadDao,
@@ -41,7 +42,8 @@ public class ServicioSolicitud {
                             InventarioDao inventarioDao,
                             ServicioInventario ServicioInventario,
                             ServicioNotificacion ServicioNotificacion,
-                            OrdenServicioDao ordenServicioDao) {
+                            OrdenServicioDao ordenServicioDao,
+                            DespachoDao despachoDao) {
         this.Dao = Dao;
         this.entidadDao = entidadDao;
         this.puntoDao = puntoDao;
@@ -50,6 +52,7 @@ public class ServicioSolicitud {
         this.ServicioInventario = ServicioInventario;
         this.ServicioNotificacion = ServicioNotificacion;
         this.ordenServicioDao = ordenServicioDao;
+        this.despachoDao = despachoDao;
     }
 
     @Transactional(readOnly = true)
@@ -142,6 +145,11 @@ public class ServicioSolicitud {
         SolicitudMaterial saved = Dao.save(solicitud);
         ServicioNotificacion.toUser(solicitud.getSolicitante(), "Solicitud aprobada " + saved.getCodigo(),
                 "Su solicitud fue aprobada y el stock fue reservado.", "SOLICITUD");
+        String destino = saved.getEntidad().getRazonSocial() + " · " + saved.getPuntoEntrega().getNombre();
+        ServicioNotificacion.toRole(Rol.JEFE_LOGISTICA, "Solicitud lista para despacho " + saved.getCodigo(),
+                "Aprueba y genera el despacho para " + destino + ".", "SOLICITUD");
+        ServicioNotificacion.toRole(Rol.ENCARGADO_ALMACEN, "Solicitud lista para despacho " + saved.getCodigo(),
+                "Prepara la salida para " + destino + ".", "SOLICITUD");
         return saved;
     }
 
@@ -155,6 +163,19 @@ public class ServicioSolicitud {
         if (motivo == null || motivo.isBlank()) {
             throw new ExcepcionNegocio("El motivo de rechazo es obligatorio");
         }
+        boolean despachoActivo = despachoDao.findBySolicitudIdOrderByFechaDesc(id).stream()
+                .anyMatch(d -> d.getEstado() != EstadoDespacho.CANCELADO
+                        && d.getEstado() != EstadoDespacho.ENTREGADO
+                        && d.getEstado() != EstadoDespacho.ENTREGADO_PARCIAL);
+        if (despachoActivo) {
+            throw new ExcepcionNegocio("La solicitud tiene un despacho activo. Cancélelo antes de rechazarla");
+        }
+        for (DetalleSolicitud detalle : solicitud.getDetalles()) {
+            if (detalle.getReservaId() != null) {
+                ServicioInventario.releaseReservation(detalle.getReservaId());
+                detalle.setReservaId(null);
+            }
+        }
         solicitud.setEstado(EstadoSolicitud.RECHAZADA);
         solicitud.setMotivoRechazo(motivo);
         solicitud.setAprobadoPor(aprobador);
@@ -167,16 +188,65 @@ public class ServicioSolicitud {
 
     @Transactional
     public void registerDispatch(Long solicitudId, Long productoId, BigDecimal cantidad) {
-        SolicitudMaterial solicitud = get(solicitudId);
+        SolicitudMaterial solicitud = getForUpdate(solicitudId);
+        if (solicitud.getEstado() != EstadoSolicitud.PENDIENTE_DESPACHO
+                && solicitud.getEstado() != EstadoSolicitud.PARCIALMENTE_ATENDIDA) {
+            throw new ExcepcionNegocio("La solicitud no está pendiente de despacho");
+        }
         DetalleSolicitud detalle = solicitud.getDetalles().stream()
                 .filter(d -> d.getProducto().getId().equals(productoId))
                 .findFirst()
                 .orElseThrow(() -> new ExcepcionNegocio("El producto no pertenece a la solicitud"));
+        if (cantidad == null || cantidad.signum() <= 0) {
+            throw new ExcepcionNegocio("La cantidad despachada debe ser mayor a cero");
+        }
+        BigDecimal pendiente = detalle.getCantidadAprobada().subtract(detalle.getCantidadDespachada());
+        if (cantidad.compareTo(pendiente) > 0) {
+            throw new ExcepcionNegocio("La cantidad despachada supera el saldo aprobado de la solicitud");
+        }
         detalle.setCantidadDespachada(detalle.getCantidadDespachada().add(cantidad));
         boolean complete = solicitud.getDetalles().stream()
                 .allMatch(d -> d.getCantidadDespachada().compareTo(d.getCantidadAprobada()) >= 0);
         solicitud.setEstado(complete ? EstadoSolicitud.DESPACHADA : EstadoSolicitud.PARCIALMENTE_ATENDIDA);
         Dao.save(solicitud);
+    }
+
+    @Transactional
+    public SolicitudMaterial prepareDispatch(Long solicitudId, Long productoId, BigDecimal cantidad) {
+        SolicitudMaterial solicitud = getForUpdate(solicitudId);
+        if (solicitud.getEstado() != EstadoSolicitud.PENDIENTE_DESPACHO
+                && solicitud.getEstado() != EstadoSolicitud.PARCIALMENTE_ATENDIDA) {
+            throw new ExcepcionNegocio("La solicitud no está pendiente de despacho");
+        }
+        DetalleSolicitud detalle = solicitud.getDetalles().stream()
+                .filter(d -> d.getProducto().getId().equals(productoId))
+                .findFirst()
+                .orElseThrow(() -> new ExcepcionNegocio("El producto no pertenece a la solicitud"));
+        if (cantidad == null || cantidad.signum() <= 0) {
+            throw new ExcepcionNegocio("La cantidad del despacho debe ser mayor a cero");
+        }
+        BigDecimal pendiente = detalle.getCantidadAprobada().subtract(detalle.getCantidadDespachada());
+        if (cantidad.compareTo(pendiente) > 0) {
+            throw new ExcepcionNegocio("La cantidad supera el saldo pendiente de la solicitud");
+        }
+        // La reserva de la solicitud se transfiere al despacho: el despacho
+        // crea su propia reserva y la solicitud deja de retener stock duplicado.
+        if (detalle.getReservaId() != null) {
+            ServicioInventario.releaseReservation(detalle.getReservaId());
+            detalle.setReservaId(null);
+        }
+        return Dao.save(solicitud);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Despacho> dispatches(Long solicitudId) {
+        get(solicitudId);
+        return despachoDao.findBySolicitudIdOrderByFechaDesc(solicitudId);
+    }
+
+    private SolicitudMaterial getForUpdate(Long id) {
+        return Dao.findByIdForUpdate(id)
+                .orElseThrow(() -> new ExcepcionNoEncontrada("Solicitud no encontrada"));
     }
 
     private void validateStock(SolicitudMaterial solicitud) {

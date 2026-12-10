@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -19,16 +20,17 @@ import {
   Send,
   SlidersHorizontal,
   Trash2,
+  Truck,
   UserRound,
   X,
 } from 'lucide-react';
 import { api, apiErrorMessage } from '@/lib/api';
 import { toastSuccess } from '@/lib/toasts';
 import { useMasterCatalogs, fetchPoints } from '@/lib/catalogs';
-import { formatDateTime, formatNumber, formatQuantity } from '@/lib/format';
+import { formatDateTime, formatNumber, formatQuantity, stateLabel } from '@/lib/format';
 import { useApiQuery } from '@/lib/hooks';
 import { useAuth } from '@/store/auth';
-import type { EstadoSolicitud, PuntoEntrega, SolicitudMaterial } from '@/types';
+import type { Despacho, EstadoSolicitud, ProgramacionAbastecimiento, PuntoEntrega, SolicitudMaterial } from '@/types';
 import {
   Button,
   Card,
@@ -80,8 +82,10 @@ const STATUS_FILTERS: { value: string; label: string }[] = [
 export default function PaginaSolicitudes() {
   const user = useAuth((state) => state.user);
   const can = useAuth((state) => state.can);
+  const navigate = useNavigate();
   const canCreate = can('SOLICITUDES', 'crear');
   const canManage = can('SOLICITUDES', 'editar');
+  const canDispatch = can('DESPACHOS', 'crear');
 
   const list = useApiQuery<SolicitudMaterial[]>(() => api.get('/requests').then((r) => r.data));
   const { entities, products } = useMasterCatalogs();
@@ -94,11 +98,21 @@ export default function PaginaSolicitudes() {
   const [selected, setSelected] = useState<SolicitudMaterial | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [dispatchOpen, setDispatchOpen] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
   const data = useMemo(() => list.data ?? [], [list.data]);
+  const requestDispatches = useApiQuery<Despacho[]>(
+    () => (selected
+      ? api.get<Despacho[]>(`/requests/${selected.id}/dispatches`).then((r) => r.data)
+      : Promise.resolve([])),
+    [selected?.id],
+  );
+  const activeDispatch = (requestDispatches.data ?? []).find(
+    (item) => !['ENTREGADO', 'ENTREGADO_PARCIAL', 'CANCELADO'].includes(item.estado),
+  );
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { '': data.length };
@@ -506,6 +520,16 @@ export default function PaginaSolicitudes() {
                   </Button>
                 </>
               )}
+              {['PENDIENTE_DESPACHO', 'PARCIALMENTE_ATENDIDA'].includes(selected.estado) && canDispatch && !activeDispatch && (
+                <Button onClick={() => setDispatchOpen(true)} disabled={actionLoading}>
+                  <Truck className="h-4 w-4" /> Generar despacho
+                </Button>
+              )}
+              {activeDispatch && (
+                <Button variant="secondary" onClick={() => navigate(`/despachos/${activeDispatch.id}`)}>
+                  <Truck className="h-4 w-4" /> Ver despacho
+                </Button>
+              )}
             </>
           )
         }
@@ -552,6 +576,29 @@ export default function PaginaSolicitudes() {
                   {selected.aprobadoPor
                     ? `${selected.aprobadoPor.nombres} ${selected.aprobadoPor.apellidos} · ${formatDateTime(selected.fechaAprobacion)}`
                     : 'Pendiente de resolución'}
+                </dd>
+              </div>
+              <div className="requests-detail-tile">
+                <dt>
+                  <Truck className="h-3.5 w-3.5" /> Despacho
+                </dt>
+                <dd>
+                  {requestDispatches.data?.length ? (
+                    <div className="flex flex-col gap-1">
+                      {requestDispatches.data.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="text-left font-semibold text-brand-700 hover:underline"
+                          onClick={() => navigate(`/despachos/${item.id}`)}
+                        >
+                          {item.codigo} · {stateLabel(item.estado)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span>Pendiente de generar por Jefatura de Logística / Encargado de Almacén</span>
+                  )}
                 </dd>
               </div>
               <div className="requests-detail-tile sm:col-span-2">
@@ -641,11 +688,32 @@ export default function PaginaSolicitudes() {
             <p className="text-xs text-slate-400">
               {selected.estado === 'EN_REVISION' && selected.solicitante.id === user?.id
                 ? 'El solicitante no puede aprobar su propia solicitud; otro usuario con rol de jefatura debe hacerlo.'
-                : 'La aprobación reserva stock del inventario central y habilita el despacho.'}
+                : ['PENDIENTE_DESPACHO', 'PARCIALMENTE_ATENDIDA'].includes(selected.estado)
+                  ? 'La solicitud está reservada. El despacho debe generarlo Jefatura de Logística o el Encargado de Almacén.'
+                  : 'La aprobación reserva stock del inventario central y habilita el despacho.'}
             </p>
           </div>
         )}
       </Modal>
+
+      <GenerateDispatchModal
+        open={dispatchOpen}
+        onClose={() => setDispatchOpen(false)}
+        request={selected}
+        responsibleId={user?.id ?? 0}
+        onCreated={(despacho) => {
+          setDispatchOpen(false);
+          setDetailOpen(false);
+          list.reload();
+          notify(`Despacho ${despacho.codigo} generado y vinculado a la solicitud.`);
+          navigate(`/despachos/${despacho.id}`);
+        }}
+        onGoToSchedules={() => {
+          setDispatchOpen(false);
+          setDetailOpen(false);
+          navigate('/programacion');
+        }}
+      />
 
       <FilterDrawer
         open={filtersOpen}
@@ -677,6 +745,215 @@ export default function PaginaSolicitudes() {
         </div>
       </FilterDrawer>
     </div>
+  );
+}
+
+function GenerateDispatchModal({
+  open,
+  onClose,
+  request,
+  responsibleId,
+  onCreated,
+  onGoToSchedules,
+}: {
+  open: boolean;
+  onClose: () => void;
+  request: SolicitudMaterial | null;
+  responsibleId: number;
+  onCreated: (despacho: Despacho) => void;
+  onGoToSchedules: () => void;
+}) {
+  const [schedules, setSchedules] = useState<ProgramacionAbastecimiento[]>([]);
+  const [scheduleId, setScheduleId] = useState(0);
+  const [cantidad, setCantidad] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(false);
+
+  const pendingByProduct = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const det of request?.detalles ?? []) {
+      map.set(
+        det.producto.id,
+        Math.max(0, Number(det.cantidadAprobada) - Number(det.cantidadDespachada)),
+      );
+    }
+    return map;
+  }, [request]);
+
+  const matching = useMemo(() => {
+    if (!request) return [];
+    return schedules.filter((item) => {
+      const pending = pendingByProduct.get(item.producto.id) ?? 0;
+      return pending > 0
+        && item.entidad.id === request.entidad.id
+        && item.puntoEntrega.id === request.puntoEntrega.id
+        && item.estado !== 'CANCELADA'
+        && item.estado !== 'CUMPLIDA'
+        && Number(item.saldoPendiente) > 0;
+    });
+  }, [schedules, request, pendingByProduct]);
+
+  useEffect(() => {
+    if (!open || !request) return;
+    setError(null);
+    setFetching(true);
+    api.get<ProgramacionAbastecimiento[]>('/schedules')
+      .then(({ data }) => setSchedules(data))
+      .catch((err) => setError(apiErrorMessage(err)))
+      .finally(() => setFetching(false));
+  }, [open, request]);
+
+  useEffect(() => {
+    if (!open) return;
+    const first = matching[0];
+    if (!first) {
+      setScheduleId(0);
+      setCantidad('');
+      return;
+    }
+    setScheduleId(first.id);
+    setCantidad(String(Math.min(
+      pendingByProduct.get(first.producto.id) ?? 0,
+      Number(first.saldoPendiente),
+    )));
+  }, [open, matching, pendingByProduct]);
+
+  const selected = matching.find((item) => item.id === scheduleId) ?? matching[0];
+  const pending = selected ? (pendingByProduct.get(selected.producto.id) ?? 0) : 0;
+  const quantity = Number(cantidad) || 0;
+  const remaining = selected ? Math.max(0, Number(selected.saldoPendiente) - quantity) : 0;
+
+  const submit = async () => {
+    if (!request || !selected) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const { data } = await api.post<Despacho>('/dispatches', {
+        programacionId: selected.id,
+        responsableId: responsibleId,
+        solicitudId: request.id,
+        cantidad: quantity,
+      });
+      onCreated(data);
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      title="Generar despacho"
+      subtitle={request
+        ? `Vincular la solicitud ${request.codigo} a una programación con saldo.`
+        : 'Selecciona una solicitud.'}
+      icon={<Truck className="h-4 w-4" />}
+      tone="brand"
+      onClose={onClose}
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          {!fetching && matching.length === 0 ? (
+            <Button onClick={onGoToSchedules}>Ir a Programación</Button>
+          ) : (
+            <Button
+              loading={loading}
+              disabled={!selected || quantity <= 0 || quantity > pending || !responsibleId}
+              onClick={submit}
+            >
+              <Truck className="h-4 w-4" /> Crear despacho
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="fk-form">
+        {error && <ErrorAlert message={error} />}
+
+        {selected ? (
+          <FormHero
+            tone="brand"
+            icon={<Truck className="h-6 w-6" />}
+            eyebrow={<><ClipboardCheck className="h-3 w-3" /> Salida vinculada a solicitud</>}
+            title={selected.producto.nombre}
+            subtitle={`${request?.entidad.razonSocial} · ${request?.puntoEntrega.nombre}`}
+            tags={
+              <>
+                <FormTag tone="ok">Solicitud {request?.codigo}</FormTag>
+                <FormTag>Programación #{selected.id}</FormTag>
+              </>
+            }
+            aside={
+              <FormStats
+                items={[
+                  { label: 'Pendiente solicitud', value: formatQuantity(pending) },
+                  { label: 'Saldo programación', value: formatQuantity(selected.saldoPendiente) },
+                  { label: 'Restante', value: formatQuantity(remaining) },
+                ]}
+              />
+            }
+          />
+        ) : (
+          <FormNote icon={<Truck className="h-3.5 w-3.5" />} tone="warn">
+            No hay una programación con saldo para la entidad, punto y producto de esta solicitud.
+            Crea o ajusta la programación antes de generar el despacho.
+          </FormNote>
+        )}
+
+        {fetching ? (
+          <Spinner label="Buscando programaciones compatibles..." />
+        ) : matching.length > 0 ? (
+          <FormSection
+            icon={<Truck className="h-4 w-4" />}
+            title="Programación y cantidad"
+            description="Solo se muestran programaciones compatibles con la solicitud"
+          >
+            <FormGrid>
+              <Field label="Programación">
+                <Select
+                  value={selected?.id ?? 0}
+                  onChange={(event) => {
+                    const nextId = Number(event.target.value);
+                    setScheduleId(nextId);
+                    const next = matching.find((item) => item.id === nextId);
+                    if (next) {
+                      setCantidad(String(Math.min(
+                        pendingByProduct.get(next.producto.id) ?? 0,
+                        Number(next.saldoPendiente),
+                      )));
+                    }
+                  }}
+                >
+                  {matching.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.producto.codigo} · {item.producto.nombre} · saldo {formatQuantity(item.saldoPendiente)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Cantidad a despachar">
+                <Input
+                  type="number"
+                  min={0.001}
+                  step="0.001"
+                  value={cantidad}
+                  onChange={(event) => setCantidad(event.target.value)}
+                />
+              </Field>
+            </FormGrid>
+
+            <FormNote icon={<Truck className="h-3.5 w-3.5" />} tone="ok">
+              El despacho quedará vinculado a la solicitud. La reserva de la solicitud se transfiere
+              al despacho para evitar stock duplicado.
+            </FormNote>
+          </FormSection>
+        ) : null}
+      </div>
+    </Modal>
   );
 }
 

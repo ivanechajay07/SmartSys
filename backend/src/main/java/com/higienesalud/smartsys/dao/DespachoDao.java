@@ -12,4 +12,5 @@ public interface DespachoDao extends JpaRepository<Despacho, Long> {
     List<Despacho> findAllByOrderByFechaDesc();
     List<Despacho> findByTransportistaIdOrAcompananteIdOrderByFechaAsc(Long transportistaId, Long acompananteId);
     Optional<Despacho> findFirstBySalidaId(Long salidaId);
+    List<Despacho> findBySolicitudIdOrderByFechaDesc(Long solicitudId);
 }

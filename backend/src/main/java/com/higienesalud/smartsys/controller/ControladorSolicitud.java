@@ -39,6 +39,12 @@ public class ControladorSolicitud {
         return service.get(id);
     }
 
+    @GetMapping("/{id}/dispatches")
+    @PreAuthorize("@permisos.puede('SOLICITUDES','VER')")
+    public List<Despacho> dispatches(@PathVariable Long id) {
+        return service.dispatches(id);
+    }
+
     @PostMapping
     @PreAuthorize("@permisos.puede('SOLICITUDES','CREAR')")
     public SolicitudMaterial create(@Valid @RequestBody CreateRequest request) {
